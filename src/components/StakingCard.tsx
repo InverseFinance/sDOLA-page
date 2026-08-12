@@ -76,7 +76,13 @@ export function StakingCard({ stakingData, tokenPrices = {} }: { stakingData: St
 
   const { address, isConnected } = useAccount();
   const { openConnectModal } = useConnectModal();
-  const addRecentTransaction = useAddRecentTransaction();
+  const addRecentTransactionToRainbow = useAddRecentTransaction();
+  const addRecentTransaction = (data) => {
+    // when using multisig the hash is not a tx hash
+    if(data?.hash?.length === 66) {
+      addRecentTransactionToRainbow(data);
+    }
+  }
   const { t } = useLanguage();
 
   // ── DOLA direct flow reads ──

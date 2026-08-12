@@ -35,6 +35,8 @@ function TxToast({ hash, description }: TxToastEntry) {
       ? 'border-l-red-500'
       : 'border-l-accent';
 
+  const isNotTxHash = hash?.length !== 66;
+
   return (
     <div
       className={`
@@ -60,14 +62,16 @@ function TxToast({ hash, description }: TxToastEntry) {
         <p className="text-text-muted text-[11px] mt-0.5">
           {isSuccess ? 'Confirmed' : isError ? 'Failed' : isLoading ? 'Confirming...' : 'Submitted'}
         </p>
-        <a
-          href={`${ETHERSCAN_TX}${hash}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-accent hover:text-accent/80 text-[11px] font-mono transition-colors duration-150"
-        >
-          {shortHash} ↗
-        </a>
+        {
+          isNotTxHash ? <p>Please check your mulstisig for signing</p> : <a
+            href={`${ETHERSCAN_TX}${hash}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent hover:text-accent/80 text-[11px] font-mono transition-colors duration-150"
+          >
+            {shortHash} ↗
+          </a>
+        }
       </div>
 
       {/* Close */}
