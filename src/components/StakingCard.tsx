@@ -285,22 +285,57 @@ export function StakingCard({ stakingData, tokenPrices = {} }: { stakingData: St
   // ── Recent transaction tracking ──
 
   useEffect(() => {
-    if (approveTxHash) { addRecentTransaction({ hash: approveTxHash, description: 'Approve DOLA' }); addTxToast(approveTxHash, 'Approve DOLA'); }
+    if (approveTxHash) {
+      addRecentTransaction({ hash: approveTxHash, description: 'Approve DOLA' });
+      addTxToast(approveTxHash, 'Approve DOLA', () => {
+        refetchAllowance();
+        resetApprove();
+      });
+    }
   }, [approveTxHash, addRecentTransaction]);
 
   useEffect(() => {
-    if (depositTxHash) { addRecentTransaction({ hash: depositTxHash, description: 'Deposit DOLA' }); addTxToast(depositTxHash, 'Deposit DOLA'); }
+    if (depositTxHash) {
+      addRecentTransaction({ hash: depositTxHash, description: 'Deposit DOLA' });
+      addTxToast(depositTxHash, 'Deposit DOLA', () => {
+        gaEvent({ action: 'deposit', params: { category: 'staking', label: selectedToken.symbol, value: parseFloat(amount) || 0 } });
+        setAmount('');
+        refetchDola();
+        refetchSdola();
+        refetchAllowance();
+        resetDeposit();
+        if (address) loadBalances(address);
+      });
+    }
   }, [depositTxHash, addRecentTransaction]);
 
   useEffect(() => {
-    if (redeemTxHash) { addRecentTransaction({ hash: redeemTxHash, description: 'Withdraw to DOLA' }); addTxToast(redeemTxHash, 'Withdraw to DOLA'); }
+    if (redeemTxHash) {
+      addRecentTransaction({ hash: redeemTxHash, description: 'Withdraw to DOLA' });
+      addTxToast(redeemTxHash, 'Withdraw to DOLA', () => {
+        gaEvent({ action: 'withdraw', params: { category: 'staking', label: 'sDOLA', value: parseFloat(amount) || 0 } });
+        setAmount('');
+        setIsMaxWithdraw(false);
+        refetchDola();
+        refetchSdola();
+        resetRedeem();
+        if (address) loadBalances(address);
+      });
+    }
   }, [redeemTxHash, addRecentTransaction]);
 
   useEffect(() => {
     if (ensoApprovalHash) {
       const label = activeTab === 'stake' ? `Approve ${selectedToken.symbol}` : 'Approve sDOLA';
       addRecentTransaction({ hash: ensoApprovalHash, description: label });
-      addTxToast(ensoApprovalHash, label);
+      addTxToast(ensoApprovalHash, label, () => {
+        if (ensoAutoAdvanceRef.current) {
+          ensoAutoAdvanceRef.current();
+        } else {
+          resetEnsoApproval();
+          setEnsoStep('idle');
+        }
+      });
     }
   }, [ensoApprovalHash, addRecentTransaction, selectedToken.symbol, activeTab]);
 
@@ -310,7 +345,18 @@ export function StakingCard({ stakingData, tokenPrices = {} }: { stakingData: St
         ? `Deposit ${selectedToken.symbol}`
         : `Withdraw to ${withdrawDestToken.symbol}`;
       addRecentTransaction({ hash: ensoRouteHash, description: desc });
-      addTxToast(ensoRouteHash, desc);
+      addTxToast(ensoRouteHash, desc, () => {
+        const action = activeTab === 'stake' ? 'deposit' : 'withdraw';
+        const label = activeTab === 'stake' ? selectedToken.symbol : withdrawDestToken.symbol;
+        gaEvent({ action, params: { category: 'staking', label, value: parseFloat(amount) || 0 } });
+        setEnsoStep('idle');
+        setAmount('');
+        setIsMaxWithdraw(false);
+        resetEnsoRoute();
+        refetchSdola();
+        if (activeTab === 'stake') refetchSelectedBalance();
+        if (address) loadBalances(address);
+      });
     }
   }, [ensoRouteHash, addRecentTransaction, selectedToken.symbol, withdrawDestToken.symbol, activeTab]);
 
@@ -365,6 +411,29 @@ export function StakingCard({ stakingData, tokenPrices = {} }: { stakingData: St
       if (address) loadBalances(address);
     }
   }, [ensoStep, isEnsoRouteConfirmed, resetEnsoRoute, refetchSdola, refetchSelectedBalance, address, loadBalances, activeTab, selectedToken.symbol, withdrawDestToken.symbol, amount]);
+
+  // ── Multisig: keep a ref with the latest enso auto-advance callback ──
+
+  const ensoAutoAdvanceRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (ensoStep === 'approving') {
+      const routeTx = activeTab === 'stake' ? ensoDepositRoute.tx : ensoWithdrawRoute.tx;
+      if (routeTx) {
+        ensoAutoAdvanceRef.current = () => {
+          resetEnsoApproval();
+          setEnsoStep('routing');
+          sendRouteTx({
+            to: routeTx.to as `0x${string}`,
+            data: routeTx.data as `0x${string}`,
+            value: BigInt(routeTx.value || '0'),
+          });
+        };
+      }
+    } else {
+      ensoAutoAdvanceRef.current = null;
+    }
+  }, [ensoStep, activeTab, ensoDepositRoute.tx, ensoWithdrawRoute.tx, resetEnsoApproval, sendRouteTx]);
 
   // ── Slippage panel click-outside ──
 

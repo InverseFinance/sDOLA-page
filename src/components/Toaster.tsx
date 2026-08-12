@@ -2,13 +2,21 @@
 
 import { useSyncExternalStore, useState, useEffect } from 'react';
 import { useWaitForTransactionReceipt } from 'wagmi';
-import { getToasts, subscribeToasts, removeTxToast, type TxToastEntry } from '@/lib/toastStore';
+import { getToasts, subscribeToasts, removeTxToast, confirmTxToast, type TxToastEntry } from '@/lib/toastStore';
 
 const ETHERSCAN_TX = 'https://etherscan.io/tx/';
 const AUTO_DISMISS_MS = 8000;
 
-function TxToast({ hash, description }: TxToastEntry) {
-  const { isLoading, isSuccess, isError } = useWaitForTransactionReceipt({ hash });
+function TxToast({ hash, description, manuallyConfirmed }: TxToastEntry) {
+  const isNotTxHash = hash?.length !== 66;
+
+  const { isLoading: receiptLoading, isSuccess: receiptSuccess, isError: receiptError } =
+    useWaitForTransactionReceipt({ hash: isNotTxHash ? undefined : hash });
+
+  const isLoading = isNotTxHash ? false : receiptLoading;
+  const isSuccess = isNotTxHash ? !!manuallyConfirmed : receiptSuccess;
+  const isError = isNotTxHash ? false : receiptError;
+
   const [exiting, setExiting] = useState(false);
 
   const isDone = isSuccess || isError;
@@ -35,8 +43,6 @@ function TxToast({ hash, description }: TxToastEntry) {
       ? 'border-l-red-500'
       : 'border-l-accent';
 
-  const isNotTxHash = hash?.length !== 66;
-
   return (
     <div
       className={`
@@ -60,10 +66,24 @@ function TxToast({ hash, description }: TxToastEntry) {
       <div className="flex-1 min-w-0">
         <p className="text-foreground font-medium text-[13px] leading-snug">{description}</p>
         <p className="text-text-muted text-[11px] mt-0.5">
-          {isSuccess ? 'Confirmed' : isError ? 'Failed' : isLoading ? 'Confirming...' : 'Submitted'}
+          {isSuccess ? 'Confirmed' : isError ? 'Failed' : isNotTxHash ? 'Pending multisig' : isLoading ? 'Confirming...' : 'Submitted'}
         </p>
-        {
-          isNotTxHash ? <p>Please check your mulstisig for signing</p> : <a
+        {isNotTxHash ? (
+          <>
+            {!manuallyConfirmed && (
+              <>
+                <p className="text-accent text-[11px] mt-0.5">Please check your multisig app</p>
+                <button
+                  onClick={() => confirmTxToast(hash)}
+                  className="text-foreground underline hover:text-foreground/80 text-[11px] font-medium mt-1.5 transition-colors duration-150 cursor-pointer"
+                >
+                  I executed the tx on multisig, continue.
+                </button>
+              </>
+            )}
+          </>
+        ) : (
+          <a
             href={`${ETHERSCAN_TX}${hash}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -71,7 +91,7 @@ function TxToast({ hash, description }: TxToastEntry) {
           >
             {shortHash} ↗
           </a>
-        }
+        )}
       </div>
 
       {/* Close */}
